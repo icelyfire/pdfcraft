@@ -56,6 +56,24 @@ pub(super) enum Notice {
     DismissFormReminder,
     /// Lock the placed signatures into the page (#2149).
     LockSignatures,
+    /// Open Standards ▸ PDF/A and verify the document, which declares this PDF/A part.
+    PdfA(u8),
+    /// Stop showing the PDF/A notice, in every document (#5930).
+    HidePdfA,
+}
+
+/// The PDF/A part and conformance `doc` declares, read from its XMP again only after an edit,
+/// which may have added or removed the declaration.
+fn declared_pdfa(view: &mut DocView, doc: &pdfcraft_engine::Document) -> Option<(u8, String)> {
+    let generation = doc.edit_generation();
+    match &view.declared_pdfa {
+        Some((g, declared)) if *g == generation => declared.clone(),
+        _ => {
+            let declared = doc.standards().pdfa;
+            view.declared_pdfa = Some((generation, declared.clone()));
+            declared
+        }
+    }
 }
 
 /// One page notice bar with the icon `icon`.
@@ -75,12 +93,18 @@ pub(super) struct NoticeFlags {
     pub repaired: bool,
     /// Offer to lock a signature just placed into the page; false for a digitally signed document.
     pub lock_offer: bool,
+    /// The PDF/A notice is on in Preferences (#5930).
+    pub pdfa_notice: bool,
+    /// Verify can act on this document: Standards ▸ PDF/A works on the active tab, which the old
+    /// half of a side-by-side comparison isn't.
+    pub pdfa_verify: bool,
 }
 
 /// The notices above the pages, one after another: a file changed on disk first, then what a historical
 /// snapshot is, then pages cut at the renderer's limits, then the offer to lock a signature just
 /// placed, then the signature status bar, a form's scripts having been turned off, security,
-/// forms and warnings. None in full screen.
+/// forms, repairs, a declared PDF/A part and warnings. A form's notice says what it declares too.
+/// None in full screen.
 #[allow(clippy::cognitive_complexity)]
 pub(super) fn notices(
     view: &mut DocView,
@@ -89,7 +113,7 @@ pub(super) fn notices(
     signed: Option<(&'static str, Tone, &str, String, String)>,
     ui: &mut egui::Ui,
 ) -> Option<Notice> {
-    let NoticeFlags { show_form_field_reminder, secured, repaired, lock_offer } = flags;
+    let NoticeFlags { show_form_field_reminder, secured, repaired, lock_offer, pdfa_notice, pdfa_verify } = flags;
     // Full screen shows the page and nothing else (#1459), so the notice bar above the pages waits
     // until it is left; filling the screen, a bar would push the page past its bottom (#576).
     if view.presenting() {
@@ -231,6 +255,17 @@ pub(super) fn notices(
     } else {
         None
     };
+    let pdfa = if pdfa_notice { declared_pdfa(view, doc) } else { None };
+    // Acrobat opens such a file read-only until Enable editing; here it stays editable, and the
+    // bar says what an edit can cost.
+    let pdfa_text = pdfa.as_ref().map(|(part, conformance)| {
+        crate::i18n::fmt(
+            tl!("This document declares that it conforms to {standard}. Changes can break its conformance."),
+            &[("standard", &crate::standards_ui::pdfa_name(*part, conformance))],
+        )
+    });
+    // Shown alone below security and repairs, or after a form's notice, as security is.
+    let shows_pdfa = pdfa_text.is_some() && !scripts_off && !secured && (form.is_some() || !repaired);
     let msg = if scripts_off {
         Some((IconId::new("triangle-alert"), Tone::Info, crate::js_ui::scripts_off_notice(), true))
     } else if secured {
@@ -241,8 +276,11 @@ pub(super) fn notices(
             Some((icon, tone, text, fields)) => (icon, tone, format!("{text} {security}"), fields),
             None => (IconId::new("lock"), Tone::Info, security.to_string(), false),
         })
-    } else if form.is_some() {
-        form
+    } else if let Some((icon, tone, text, fields)) = form {
+        Some(match &pdfa_text {
+            Some(pdfa) => (icon, tone, format!("{text} {pdfa}"), fields),
+            None => (icon, tone, text, fields),
+        })
     } else if repaired {
         Some((
             IconId::new("bandage"),
@@ -250,6 +288,9 @@ pub(super) fn notices(
             tl!("This file was damaged and has been repaired. Saving keeps the repaired version.").to_string(),
             false,
         ))
+    } else if let Some(pdfa) = pdfa_text {
+        // Not a check mark: the claim isn't verified.
+        Some((IconId::new("info"), Tone::Info, pdfa, false))
     } else if !info.warnings.is_empty() {
         Some((IconId::new("triangle-alert"), Tone::Warn, info.warnings[0].clone(), false))
     } else {
@@ -281,6 +322,18 @@ pub(super) fn notices(
     if scripts_off {
         notice = notice.action(NoticeAction::new(tl!("JavaScript Console").to_string()));
         results.push(Some(Notice::Console));
+    }
+    // Reads Don't show again, then Verify, as the secured notice does.
+    if shows_pdfa {
+        notice = notice.action(NoticeAction::new(tl!("Don't show again").to_string()));
+        results.push(Some(Notice::HidePdfA));
+    }
+    if shows_pdfa
+        && pdfa_verify
+        && let Some((part, _)) = &pdfa
+    {
+        notice = notice.action(NoticeAction::new(tl!("Verify").to_string()));
+        results.push(Some(Notice::PdfA(*part)));
     }
     if fields {
         let label = if view.session.highlight_fields { tl!("Hide field highlights") } else { tl!("Highlight fields") };

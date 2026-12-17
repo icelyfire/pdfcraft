@@ -271,6 +271,7 @@ Ranked; detail and the full milestone table in [docs/roadmap.md](docs/roadmap.md
 | 8 | 1.0 polish: performance, right-to-left, missing languages, keyboard-only (M14) | 55–95 |
 
 ## Progress log
+- **2026-12-17 (M11, #5930):** A document that declares PDF/A says so above its pages, naming the part (PDF/A-2b), and that changes can break it. A form's notice says it too. Verify opens Standards ▸ PDF/A verified against the declared PDF/A-2 or -3 as 2b or 3b, and PDF/A-1 or -4 at the level last chosen there; Don't show again turns the notice off, and Preferences ▸ General turns it back on. Acrobat's read-only PDF/A view and Enable editing are not done.
 - **2026-12-16 (M3, #9227, #9220):** File > Exit no longer shows or binds Ctrl+Q on Windows, matching v0.22.0; macOS keeps Cmd+Q and Linux keeps Ctrl+Q. The tab strip's button reads "Open" (the translated File > Open label without its ellipsis); the File menu item keeps "Open…". Unit and UI regressions cover each platform's quit shortcut and the strip label; estimates unchanged.
 
 - **2026-12-04 (M8, #3123):** Redacting the last clipping glyph preserves an empty clip. Synthetic regressions cover clipping modes and saved-page rendering. Estimates unchanged.

@@ -67,6 +67,11 @@ pub(crate) struct PdfaDialog {
     action: Option<Action>,
 }
 
+/// A declared PDF/A part and conformance as people write it: (2, "B") is "PDF/A-2b".
+pub(crate) fn pdfa_name(part: u8, conformance: &str) -> String {
+    format!("PDF/A-{part}{}", conformance.to_lowercase())
+}
+
 fn removal() -> pdfcraft_engine::Edit {
     pdfcraft_engine::Edit::RemoveStandardId { standard: pdfcraft_engine::Standard::PdfA }
 }
@@ -80,7 +85,7 @@ impl PdfCraftApp {
             return Shown { declared: tl!("could not be read").to_string(), ..Shown::default() };
         }
         let declared = doc.map(|d| d.standards()).unwrap_or_default();
-        let mut standards: Vec<String> = declared.pdfa.iter().map(|(p, c)| format!("PDF/A-{p}{}", c.to_lowercase())).collect();
+        let mut standards: Vec<String> = declared.pdfa.iter().map(|(p, c)| pdfa_name(*p, c)).collect();
         standards.extend(declared.pdfua.map(|p| format!("PDF/UA-{p}")));
         let text = if standards.is_empty() { tl!("none").to_string() } else { standards.join(", ") };
         // Worded as Edit ▸ Undo will name it.
@@ -93,6 +98,19 @@ impl PdfCraftApp {
         let dialog = PdfaDialog { id: dialog_id("pdfa"), form: LevelForm { level: self.pdfa.level }, shown: self.pdfa_declared(), action: None };
         // PLAN: assumed `fn open<D: StackDialog>(app: &mut PdfCraftApp, dialog: D)` (pdf-hub-w2)
         crate::dialogs::host::open(self, dialog);
+    }
+
+    /// Opens the PDF/A dialog with the active document verified (the notice bar's Verify, #5930):
+    /// at the level for the declared `part` where the dialog has one, else the remembered level.
+    pub(crate) fn open_pdfa_verified(&mut self, part: u8) {
+        if let Some(level) = [Level::A2b, Level::A3b].into_iter().find(|l| l.part() == part) {
+            self.pdfa.level = level;
+        }
+        self.open_pdfa();
+        // `pdfa_pass` runs it this frame, as if Verify had been clicked.
+        if let Some(d) = self.dialogs.get_mut::<PdfaDialog>() {
+            d.action = Some(Action::Verify);
+        }
     }
 
     /// What PdfCraft's checks find in the active document at the chosen level; `Err` when the

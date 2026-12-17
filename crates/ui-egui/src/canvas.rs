@@ -200,6 +200,9 @@ pub struct DocView {
     /// Select the replacement page label once if its editor remains focused.
     pub(crate) page_input_reselect: bool,
     pub notice_dismissed: bool,
+    /// The PDF/A part and conformance the document declares, read from its XMP once per edit
+    /// generation for the notice bar (#5930).
+    pub(crate) declared_pdfa: Option<(u64, Option<(u8, String)>)>,
     /// The signature state whose notice bar the reader dismissed (#8637): the bar stays
     /// hidden until that state changes. Holds the key from `sign_ui::banner`.
     pub signature_dismissed: Option<String>,
@@ -667,6 +670,7 @@ impl DocView {
             page_input_draft: false,
             page_input_reselect: false,
             notice_dismissed: false,
+            declared_pdfa: None,
             signature_dismissed: None,
             scripts_off_noted: false,
             disk_changed: false,
@@ -853,6 +857,11 @@ fn apply_notice(app: &mut PdfCraftApp, ctx: &egui::Context, index: usize, notice
         Some(Notice::Console) => crate::js_dialogs::open_console(app),
         // Back on in Preferences ▸ General.
         Some(Notice::HideSecured) => app.show_secured_notice = false,
+        // The dialog opens with the document verified: against the part it declares where the
+        // dialog has that level, else the level it was left at.
+        Some(Notice::PdfA(part)) => app.open_pdfa_verified(part),
+        // Back on in Preferences ▸ General.
+        Some(Notice::HidePdfA) => app.show_pdfa_notice = false,
         // Handled by the app with the other view actions (`ViewAction`).
         Some(Notice::LockSignatures) => {
             if let Some(view) = app.views.get_mut(index) {
@@ -1790,6 +1799,8 @@ pub fn document_area_at(app: &mut PdfCraftApp, index: usize, rect: Rect, ui: &mu
     // PLAN: the print preview is the dialog's own `Thumbnails<PrintPage>` store (pdf-canvas-w10 note 2); no view keeps
     // print rasters to drop while `HostedPrint` is closed, so the old `Dialog::Print` check has nothing left to guard.
     let show_secured_notice = app.show_secured_notice;
+    let pdfa_notice = app.show_pdfa_notice;
+    let pdfa_verify = app.active == Some(index);
     // Offer to lock a just-placed signature (#2149) on the same terms the save-time question
     // asks: one is still there, saving doesn't lock it anyway, and the document isn't signed.
     let lock_offer = !app.flatten_fill_sign_on_save
@@ -1808,7 +1819,7 @@ pub fn document_area_at(app: &mut PdfCraftApp, index: usize, rect: Rect, ui: &mu
     let notice = notices(
         view,
         doc,
-        bars::NoticeFlags { show_form_field_reminder: app.show_form_field_reminder, secured, repaired, lock_offer },
+        bars::NoticeFlags { show_form_field_reminder: app.show_form_field_reminder, secured, repaired, lock_offer, pdfa_notice, pdfa_verify },
         crate::sign_ui::banner(&doc.signatures),
         ui,
     );

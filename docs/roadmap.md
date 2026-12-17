@@ -386,6 +386,7 @@ Estimates unchanged.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-17 | patch | M11 #5930: a notice bar names the PDF/A part a document declares (after a form's notice too), with Verify and Don't show again; no read-only PDF/A view yet |
 | 2026-11-25 | patch | M7 #7190: Edit text keeps both rows of a paragraph together when a rounded text position slightly overlaps an attached raised footnote marker; estimates unchanged. |
 | 2026-11-23 | patch | M12 #7459: tag listings read table Summary and header-cell Scope through the structure class map after direct attributes; estimates unchanged. |
 | 2026-11-04 | patch | M5 #6116: the measure snap marker shows before the first point is placed |
